@@ -117,6 +117,8 @@ label.up{font-size:16px;display:block;text-align:center;border:2px dashed var(--
 const CONFIG = { API_URL: '/api' };
 // Demo rejim production build'da o‘chirilgan: admin rolini faqat server belgilaydi.
 const tg = window.Telegram?.WebApp;
+tg?.ready();
+tg?.expand();
 const STATUS = ['Buyurtma qabul qilindi','Narx tasdiqlandi','Xarid qilindi','Xitoy kuryeriga berildi'];
 const FEES = [['cost','Mahsulot narxi'],['ship','Xitoy ichida yetkazish']];
 const $ = s => document.querySelector(s);
