@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: uzbduo
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - {key: BOT_TOKEN, sync: false}
+      - {key: ADMIN_TELEGRAM_IDS, value: "8675023286"}
+      - {key: PUBLIC_BASE_URL, sync: false}
+      - {key: MINI_APP_URL, sync: false}
+      - {key: TELEGRAM_WEBHOOK_SECRET, sync: false}
+      - {key: SUPABASE_URL, sync: false}
+      - {key: SUPABASE_SERVICE_ROLE_KEY, sync: false}
