@@ -18,7 +18,29 @@ const MAX_IMAGE = 3 * 1024 * 1024;
 const MAX_FILE = 2 * 1024 * 1024;
 const DAY = 86400;
 
-const blank = () => ({ v: 1, orderNo: 0, reqNo: 0, orders: [], requests: [], addresses: [], chats: {}, read: {}, admins: [], banners: [], cargos: [], cards: [], faq: null, botUpdates: [], supportMode: {} });
+const DEFAULT_ABOUT = {
+  title: 'Biz haqimizda',
+  text: 'UzbDuo — Xitoydan mahsulot topish va buyurtma qilishga yordam beruvchi xizmat.\n\nPinduoduo havolasini yuboring yoki Mini App’ni oching.'
+};
+const DEFAULT_HOME = {
+  greeting: 'Assalomu alaykum! 👋\n\nUzbDuo’ga xush kelibsiz! Xitoydan kerakli mahsulotlarni topish va buyurtma qilishda yordam beramiz.\n\nQuyidagi menyudan kerakli bo‘limni tanlang.',
+  banner: 'Yangi aksiyalar va tezkor buyurtma xizmati!',
+  announcement: ''
+};
+const DEFAULT_FAQ = [
+  { q: 'Qanday buyurtma beraman?', a: 'Pinduoduo havolasini yuboring. Mahsulot topilgach savatchangizga qo‘shiladi.' },
+  { q: 'Qanday to‘layman?', a: 'Narx tasdiqlangach, buyurtma sahifasidagi ko‘rsatma bo‘yicha to‘laysiz.' },
+  { q: 'Buyurtmani qayerdan ko‘raman?', a: 'Buyurtmalarim bo‘limidan.' }
+];
+
+const blank = () => ({
+  v: 1, orderNo: 0, reqNo: 0, orders: [], requests: [], addresses: [],
+  chats: {}, read: {}, admins: [], banners: [], cargos: [], cards: [],
+  faq: DEFAULT_FAQ.map(x => ({ ...x })), qna: [],
+  about: { ...DEFAULT_ABOUT }, home: { ...DEFAULT_HOME },
+  botUpdates: [], supportMode: {}
+});
+
 let db = blank();
 if (fs.existsSync(FILE)) {
   try {
@@ -26,6 +48,10 @@ if (fs.existsSync(FILE)) {
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('data.json formati noto‘g‘ri');
     db = { ...blank(), ...saved };
     for (const k of ['orders','requests','addresses','admins','banners','cargos','cards']) if (!Array.isArray(db[k])) throw new Error(`${k} ro‘yxati noto‘g‘ri`);
+    if (!Array.isArray(db.faq)) db.faq = DEFAULT_FAQ.map(x => ({ ...x }));
+    if (!Array.isArray(db.qna)) db.qna = [];
+    if (!db.about || typeof db.about !== 'object' || Array.isArray(db.about)) db.about = { ...DEFAULT_ABOUT };
+    if (!db.home || typeof db.home !== 'object' || Array.isArray(db.home)) db.home = { ...DEFAULT_HOME };
     if (!db.chats || typeof db.chats !== 'object' || Array.isArray(db.chats)) db.chats = {};
     if (!db.read || typeof db.read !== 'object' || Array.isArray(db.read)) db.read = {};
     if (!Array.isArray(db.botUpdates)) db.botUpdates = [];
@@ -114,45 +140,21 @@ async function send(ids, message) {
   return results.every(Boolean);
 }
 
-
 async function botSend(chatId, text, reply_markup) {
   try {
     const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: String(text).slice(0, 4000),
-        disable_web_page_preview: true,
-        ...(reply_markup ? {reply_markup} : {})
-      }),
-      signal: AbortSignal.timeout(7000)
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({chat_id:chatId, text:String(text).slice(0,4000), disable_web_page_preview:true, ...(reply_markup ? {reply_markup} : {})}),
+      signal:AbortSignal.timeout(7000)
     });
-    const data = await r.json();
-    return data?.ok === true;
-  } catch {
-    return false;
-  }
+    const data = await r.json(); return data?.ok === true;
+  } catch { return false; }
 }
-
-const botMenu = () => ({
-  keyboard: [
-    [
-      { text: '🛍 Mahsulot topish', web_app: { url: miniAppUrl() } },
-      { text: '📦 Buyurtmalarim' }
-    ],
-    [
-      { text: '❓ FAQ' },
-      { text: '🏢 Biz haqimizda' }
-    ],
-    [
-      { text: '💬 Support' }
-    ]
-  ],
-  resize_keyboard: true,
-  is_persistent: true
-});
-
+const botMenu = () => { const url=miniAppUrl(); return ({ keyboard:[
+  ...(url ? [[{text:'🛍 Mahsulot topish', web_app:{url}},{text:'📦 Buyurtmalarim'}]] : [[{text:'📦 Buyurtmalarim'}]]),
+  [{text:'❓ FAQ'},{text:'🏢 Biz haqimizda'}],
+  [{text:'💬 Support'}, ...(url ? [{text:'📱 Mini App', web_app:{url}}] : [])]
+], resize_keyboard:true, is_persistent:true}); };
 const isProductUrl = value => { try { const u=new URL(value); return u.protocol==='https:' && /(^|\.)(pinduoduo\.com|yangkeduo\.com)$/.test(u.hostname); } catch { return false; } };
 function miniAppUrl(product='') {
   if (!/^https:\/\//i.test(MINI_APP_URL)) return '';
@@ -169,9 +171,11 @@ async function handleBotUpdate(update) {
   const menu=botMenu();
   if (/^\/start(?:\s|$)/i.test(text)) {
     db.supportMode[id]=false; save();
-    await botSend(id, 'Assalomu alaykum! 👋\n\nUzbDuo’ga xush kelibsiz! Xitoydan kerakli mahsulotlarni topish va buyurtma qilishda yordam beramiz.\n\nQuyidagi menyudan kerakli bo‘limni tanlang.', menu); return;
+    const home = db.home || DEFAULT_HOME;
+    const extra = [home.banner, home.announcement].filter(Boolean).join('\n');
+    await botSend(id, extra ? `${home.greeting}\n\n${extra}` : home.greeting, menu); return;
   }
-  if (/^\/reply\s+/i.test(text) && OWNERS.includes(id)) {
+  if (/^\/reply\s+/i.test(text) && admins().includes(id)) {
     const match=text.match(/^\/reply\s+(\d{5,20})\s+([\s\S]+)/i);
     if (!match) { await botSend(id,'Format: /reply TELEGRAM_ID xabar matni',menu); return; }
     const target=match[1], msg=match[2].trim();
@@ -186,11 +190,12 @@ async function handleBotUpdate(update) {
     await botSend(id,'📦 Buyurtmalarim\n\n'+out,menu); return;
   }
   if (/^❓?\s*FAQ$/i.test(text) || /^\/faq$/i.test(text)) {
-    const faqs=db.faq || [{q:'Qanday buyurtma beraman?',a:'Pinduoduo havolasini yuboring. Mahsulot topilgach savatchangizga qo‘shiladi.'},{q:'Qanday to‘layman?',a:'Narx tasdiqlangach, buyurtma sahifasidagi ko‘rsatma bo‘yicha to‘laysiz.'},{q:'Buyurtmani qayerdan ko‘raman?',a:'Buyurtmalarim bo‘limidan.'}];
+    const faqs = Array.isArray(db.faq) && db.faq.length ? db.faq : DEFAULT_FAQ;
     await botSend(id,'❓ FAQ\n\n'+faqs.map((x,i)=>`${i+1}. ${x.q}\n${x.a}`).join('\n\n'),menu); return;
   }
   if (/^🏢?\s*Biz haqimizda$/i.test(text) || /^\/about$/i.test(text)) {
-    await botSend(id,'🏢 UzbDuo — Xitoydan mahsulot topish va buyurtma qilishga yordam beruvchi xizmat.\n\nPinduoduo havolasini yuboring yoki Mini App’ni oching.',menu); return;
+    const about = db.about || DEFAULT_ABOUT;
+    await botSend(id,`🏢 ${about.title || 'Biz haqimizda'}\n\n${about.text || ''}`,menu); return;
   }
   if (/^💬?\s*Support$/i.test(text) || /^\/support$/i.test(text)) {
     db.supportMode[id]=true; save(); await botSend(id,'💬 Supportga xabaringizni yozing. Xabaringiz UzbDuo adminlariga yuboriladi. Chiqish uchun menyudagi boshqa bo‘limni tanlang.',menu); return;
@@ -315,7 +320,8 @@ const actions = {
     const message = str(p.text, 1000);
     const file = fileData(p.file);
     if (!/^\d{1,20}$/.test(id) || (!message && !file)) fail('Xabar bo‘sh yoki noto‘g‘ri.');
-    if (u.admin && !db.addresses.some(a => a.id === id) && !db.orders.some(o => o.user === id)) fail('Mijoz topilmadi.', 404);
+    const exists = Object.hasOwn(db.chats, id) || db.addresses.some(a => a.id === id) || db.orders.some(o => o.user === id) || db.requests.some(q => q.user === id);
+    if (u.admin && !exists) fail('Mijoz topilmadi.', 404);
     (db.chats[id] ||= []).push({ from:u.admin ? 'admin' : 'customer', text:message, file, ref:str(p.ref, 60), at:Date.now() });
     if (db.chats[id].length > 500) db.chats[id] = db.chats[id].slice(-500);
     const preview = message ? message.slice(0, 180) : 'Fayl yuborildi';
@@ -331,6 +337,22 @@ const actions = {
   cargos(p, u) { if (!u.admin) fail('Ruxsat yo‘q.', 403); db.cargos = safeList(p.list, ['company','address','phone','zip']); },
   cards(p, u) { if (!u.admin) fail('Ruxsat yo‘q.', 403); db.cards = safeList(p.list, ['number','holder']); },
   faq(p, u) { if (!u.admin) fail('Ruxsat yo‘q.', 403); db.faq = safeList(p.list, ['q','a']); },
+  qna(p, u) { if (!u.admin) fail('Ruxsat yo‘q.', 403); db.qna = safeList(p.list, ['q','a']); },
+  about(p, u) {
+    if (!u.admin) fail('Ruxsat yo‘q.', 403);
+    const title = str(p.title, 160);
+    const text = str(p.text, 4000);
+    if (!title || !text) fail('Sarlavha va matnni kiriting.');
+    db.about = { title, text };
+  },
+  home(p, u) {
+    if (!u.admin) fail('Ruxsat yo‘q.', 403);
+    const greeting = str(p.greeting, 2000);
+    const banner = str(p.banner, 500);
+    const announcement = str(p.announcement, 1000);
+    if (!greeting) fail('Salomlashuv matnini kiriting.');
+    db.home = { greeting, banner, announcement };
+  },
   banners(p, u) { if (!u.admin) fail('Ruxsat yo‘q.', 403); db.banners = safeList(p.list, ['title','text','image']); },
   admins(p, u) {
     if (!OWNERS.includes(u.id)) fail('Faqat asosiy admin qo‘sha oladi.', 403);
@@ -350,7 +372,7 @@ function view(u) {
       chats:Object.fromEntries(Object.entries(db.chats).filter(([id]) => mine(id))),
       read:u.admin ? db.read : Object.fromEntries(['admin','customer'].map(r => [r + u.id, db.read[r + u.id]])),
       admins:u.admin ? admins() : [], cargos:u.admin ? db.cargos : [cargoFor(a)].filter(Boolean),
-      cards:db.cards, faq:db.faq, banners:db.banners
+      cards:db.cards, faq:db.faq, qna:db.qna, about:db.about, home:db.home, banners:db.banners
     }
   };
 }
@@ -380,7 +402,7 @@ const server = http.createServer((req, res) => {
     res.end(body);
   };
   if (req.method === 'GET' && req.url === '/health') return reply(200, '{"ok":true,"service":"uzbduo"}');
-  if ((req.method === 'GET' && (req.url === '/' || req.url === '/index.html')) ) {
+  if ((req.method === 'GET' && (req.url === '/' || req.url === '/index.html'))) {
     const f = ['index.html','uzbduo.html'].map(n => path.join(__dirname, n)).find(fs.existsSync);
     return f ? reply(200, fs.readFileSync(f), 'text/html') : reply(404, 'index.html topilmadi', 'text/plain');
   }
