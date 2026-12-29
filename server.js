@@ -114,16 +114,27 @@ async function send(ids, message) {
   return results.every(Boolean);
 }
 
+
 async function botSend(chatId, text, reply_markup) {
   try {
     const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({chat_id:chatId, text:String(text).slice(0,4000), disable_web_page_preview:true, ...(reply_markup ? {reply_markup} : {})}),
-      signal:AbortSignal.timeout(7000)
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: String(text).slice(0, 4000),
+        disable_web_page_preview: true,
+        ...(reply_markup ? {reply_markup} : {})
+      }),
+      signal: AbortSignal.timeout(7000)
     });
-    const data = await r.json(); return data?.ok === true;
-  } catch { return false; }
+    const data = await r.json();
+    return data?.ok === true;
+  } catch {
+    return false;
+  }
 }
+
 const botMenu = () => { const url=miniAppUrl(); return ({ keyboard:[
   ...(url ? [[{text:'🛍 Mahsulot topish', web_app:{url}},{text:'📦 Buyurtmalarim'}]] : [[{text:'📦 Buyurtmalarim'}]]),
   [{text:'❓ FAQ'},{text:'🏢 Biz haqimizda'}],
