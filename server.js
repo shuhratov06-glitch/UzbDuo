@@ -135,11 +135,24 @@ async function botSend(chatId, text, reply_markup) {
   }
 }
 
-const botMenu = () => { const url=miniAppUrl(); return ({ keyboard:[
-  ...(url ? [[{text:'🛍 Mahsulot topish', web_app:{url}},{text:'📦 Buyurtmalarim'}]] : [[{text:'📦 Buyurtmalarim'}]]),
-  [{text:'❓ FAQ'},{text:'🏢 Biz haqimizda'}],
-  [{text:'💬 Support'}, ...(url ? [{text:'📱 Mini App', web_app:{url}}] : [])]
-], resize_keyboard:true, is_persistent:true}); };
+const botMenu = () => ({
+  keyboard: [
+    [
+      { text: '🛍 Mahsulot topish', web_app: { url: miniAppUrl() } },
+      { text: '📦 Buyurtmalarim' }
+    ],
+    [
+      { text: '❓ FAQ' },
+      { text: '🏢 Biz haqimizda' }
+    ],
+    [
+      { text: '💬 Support' }
+    ]
+  ],
+  resize_keyboard: true,
+  is_persistent: true
+});
+
 const isProductUrl = value => { try { const u=new URL(value); return u.protocol==='https:' && /(^|\.)(pinduoduo\.com|yangkeduo\.com)$/.test(u.hostname); } catch { return false; } };
 function miniAppUrl(product='') {
   if (!/^https:\/\//i.test(MINI_APP_URL)) return '';
